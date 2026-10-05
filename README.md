@@ -143,3 +143,10 @@ HAHAHAHAHAHAHAHAHAHAHAHAHAHA!
 
 I'm going to bed.
 
+
+Oh yeah and you can use:
+* -v to specify a folder to place videos in,
+* -r to specify the recording periods
+* -l to specify the logging periods
+
+What does that all mean? Well look at the code ya dungoof!
