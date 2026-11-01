@@ -8,8 +8,7 @@ class Reinforce:
     """REINFORCE algorithm."""
 
     def __init__(self, obs_space_dims: int, action_space_dims: int):
-        """Initializes an agent that learns a policy via REINFORCE algorithm [1]
-        to solve the task at hand (Inverted Pendulum v4).
+        """Initializes an agent that learns a policy via REINFORCE algorithm.
 
         Args:
             obs_space_dims: Dimension of the observation space
@@ -43,13 +42,28 @@ class Reinforce:
         #   mean and standard deviation and sample an action
         distrib = Normal(action_means[0] + self.eps, action_stddevs[0] + self.eps)
         action = distrib.sample()
-        prob = distrib.log_prob(action)
+        prob = torch.prod(distrib.log_prob(action))
 
         action = action.numpy()
 
         self.probs.append(prob)
 
         return action
+
+    """
+    tot_prob = 1
+            full_action = []
+    
+            for i in range(3):
+                distrib = Normal(action_means[0] + self.eps, action_stddevs[0] + self.eps)
+                partial_action = distrib.sample()
+                tot_prob *= distrib.log_prob(partial_action)
+    
+                full_action.append(partial_action.numpy())
+    
+            self.probs.append(tot_prob)
+            return full_action
+    """
 
     def update(self):
         """Updates the policy network's weights."""
@@ -60,7 +74,7 @@ class Reinforce:
         for R in self.rewards[::-1]:
             running_g = R + self.gamma * running_g
             gs.insert(0, running_g)
-
+        
         deltas = torch.tensor(gs)
 
         log_probs = torch.stack(self.probs).squeeze()
