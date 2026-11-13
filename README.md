@@ -7,7 +7,10 @@ This version includes the first training system working with the hopper model.
 3. Run the main script using something like `py main.py` or `python main.py`.
 
 # Program Arguments
-* -e n: Trains the model over n episodes. More episodes means better results but longer training times. Defaults to 5000.
-* -v s: Specifies the training videos to be outputted into the directory path s. Defaults to videos.
+* --train: Trains the model.
+* -tr_ti n: The number of timesteps to train on. Defaults to 100000.
+* --test: Tests the model.
+* -te_ti n: The number of timesteps to test on. Defaults to 10000.
+* -m s: The name to save the training model under or the name of the training model to load. Defaults to "ppo_hopper".
+* -v s: Specifies the training videos to be outputted into the directory path s. Defaults to "videos".
 * -r n: Records the training output every n episodes. Each recording is outputted into the specified videos directory. Defaults to 500.
-* -l n: Logs the training progress every n episodes. Defaults to 500.
