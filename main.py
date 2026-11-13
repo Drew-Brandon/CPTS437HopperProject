@@ -125,8 +125,8 @@ def main(will_train: bool, training_timesteps: int, will_test: bool, testing_tim
 
 def parse_args() -> tuple[bool, int, bool, int, str, str, int]|None:
     NULL_AMOUNT = 0
-    DEF_TIMESTEP_AMOUNT = 100000
-    DEF_EPISODE_AMOUNT = 500
+    DEF_TRAIN_TIMESTEP_AMOUNT = 100000
+    DEF_TEST_TIMESTEP_AMOUNT = 10000
     DEF_MODEL_NAME = "ppo_hopper"
     DEFAULT_VIDEO_DIR = "videos"
 
@@ -157,7 +157,7 @@ def parse_args() -> tuple[bool, int, bool, int, str, str, int]|None:
 
     if will_train:
         if training_timesteps == NULL_AMOUNT:
-            training_timesteps = DEF_TIMESTEP_AMOUNT
+            training_timesteps = DEF_TRAIN_TIMESTEP_AMOUNT
     else:
         if training_timesteps != NULL_AMOUNT:
             print("Specifying training timesteps isn't necessary when the model won't be trained.")
@@ -166,7 +166,7 @@ def parse_args() -> tuple[bool, int, bool, int, str, str, int]|None:
 
     if will_test:
         if testing_timesteps == NULL_AMOUNT:
-            testing_timesteps = DEF_EPISODE_AMOUNT
+            testing_timesteps = DEF_TEST_TIMESTEP_AMOUNT
     else:
         if testing_timesteps != NULL_AMOUNT:
             print("Specifying the number of testing episodes isn't necessary when the model won't be trained.")
