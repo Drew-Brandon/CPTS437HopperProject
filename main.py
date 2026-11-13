@@ -1,87 +1,94 @@
 import os
-import torch
-import random
 import warnings
 import argparse
-import numpy as np
 import pandas as pd
 import seaborn as sns
 import gymnasium as gym
+from argparse import Namespace
 import matplotlib.pyplot as plt
-from reinforce import Reinforce
+from stable_baselines3 import PPO
 from gymnasium.wrappers import RecordVideo, RecordEpisodeStatistics
 
 
-def create_env(total_num_episodes: int = 5000, video_folder: str = "videos", record_period: int = 500) -> RecordEpisodeStatistics:
-    if len(os.listdir(video_folder)) > 0:
-        while True:
-            answer = input(f"Warning: {video_folder} is not empty. Would you still like to continue? (y/n) ").lower()
+def clear_dir(path: str):
+    for content_name in os.listdir(path):
+        content_path = os.path.join(path, content_name)
 
-            if answer == "y":
-                break
-            elif answer == "n":
-                return
+        if os.path.isfile(content_path):
+            os.remove(content_path)
+        elif os.path.isdir(content_path):
+            clear_dir(content_path)
+            os.rmdir(content_path)
+
+
+def create_env(video_prefix: str, video_dir: str = "videos", record_period: int = 500) -> gym.Env|None:
+    if os.path.exists(video_dir):
+        if not os.path.isdir(video_dir):
+            print(f"{video_dir} is not a directory.")
+            return None
+        elif len(os.listdir(video_dir)) > 0:
+            while True:
+                answer = input(f"{video_dir} is not empty. Would you still like to continue? (y/n) ").lower()
+
+                if answer == "y":
+                    clear_dir(video_dir)
+                    break
+                elif answer == "n":
+                    return
+    else:
+        os.mkdir(video_dir)
 
     # Create and wrap the environment
     print("Creating environment...")
-    print(f"Total number of episodes: {total_num_episodes}")
-    env = gym.make("Hopper-v5", render_mode="rgb_array")
-
+    env = gym.make("Hopper-v5", render_mode="rgb_array", ctrl_cost_weight=1e-3)
+    
     with warnings.catch_warnings(action="ignore"):
-        video_env = RecordVideo(
+        env = RecordVideo(
             env,
-            video_folder=video_folder,
-            name_prefix="training",
-            episode_trigger=lambda x: x % record_period == 0 or x == total_num_episodes - 1
+            video_folder=video_dir,
+            name_prefix=video_prefix,
+            episode_trigger=lambda x: x % record_period == 0
         )
 
-    return RecordEpisodeStatistics(video_env, 50)  # Records episode-reward
+    return RecordEpisodeStatistics(env, 50)
 
-def train_env(obs_space_dims, action_space_dims, env, log_period: int = 500) -> list:
-    rewards_over_seeds = []
 
-    for seed in [1, 2, 3, 5, 8]:  # Fibonacci seeds
-        # set seed
-        print(f"Using seed: {seed}")
-        torch.manual_seed(seed)
-        random.seed(seed)
-        np.random.seed(seed)
+def ppo_train_env(env: gym.Env, model_name: str, total_timesteps: int):
+    print("Training model...")
+    model = PPO(
+        policy="MlpPolicy",
+        env=env,
+        learning_rate=3e-4,
+        n_steps=2048,
+        batch_size=64,
+        gamma=0.99,
+        verbose=1
+    )
 
-        # Reinitialize agent every seed
-        agent = Reinforce(obs_space_dims, action_space_dims)
-        reward_over_episodes = []
+    model.learn(total_timesteps=total_timesteps, log_interval=100)
+    model.save(model_name)
+    return model
 
-        for episode in range(total_num_episodes):
-            # gymnasium v26 requires users to set seed while resetting the environment
-            obs, _ = env.reset(seed=seed)
 
-            done = False
-            while not done:
-                action = agent.sample_action(obs)
+def test_ppo_on_env(env: gym.Env, model: PPO, total_timesteps: int):
+    print("Testing model...")
+    obs, _ = env.reset()
+    reward_num = 0
+    reward_sum = 0
 
-                # Step return type - `tuple[ObsType, SupportsFloat, bool, bool, dict[str, Any]]`
-                # These represent the next observation, the reward from the step,
-                # if the episode is terminated, if the episode is truncated and
-                # additional info from the step
-                obs, reward, terminated, truncated, _ = env.step(action)
-                agent.rewards.append(reward)
+    for _ in range(total_timesteps):
+        action, _ = model.predict(obs, deterministic=True)
+        obs, reward, terminated, truncated, _ = env.step(action)
+        done = terminated or truncated
+        env.render()
+        reward_num += 1
+        reward_sum += reward
 
-                # End the episode when either truncated or terminated is true
-                #  - truncated: The episode duration reaches max number of timesteps
-                #  - terminated: Any of the state space values is no longer finite.
-                #
-                done = terminated or truncated
+        if done:
+            break
 
-            reward_over_episodes.append(env.return_queue[-1])
-            agent.update()
-
-            if episode % log_period == 0:
-                avg_reward = int(np.mean(env.return_queue))
-                print("Episode:", episode, "Average Reward:", avg_reward)
-
-        rewards_over_seeds.append(reward_over_episodes)
-
-    return rewards_over_seeds
+    print(f"Test Reward Mean: {reward_sum / reward_num}")
+    env.close()
 
 
 def plot_rewards(rewards: list):
@@ -89,37 +96,87 @@ def plot_rewards(rewards: list):
     df1.rename(columns={"variable": "episodes", "value": "reward"}, inplace=True)
     sns.set_theme(style="darkgrid", context="talk", palette="rainbow")
     sns.lineplot(x="episodes", y="reward", data=df1).set(
-        title="REINFORCE for InvertedPendulum-v4"
+        title="PPO for Hopper-v5"
     )
     plt.show()
 
 
-def main(total_num_episodes: int = 5000, video_folder: str = "videos", record_period: int = 500, log_period: int = 500):
-    env = create_env(total_num_episodes, video_folder, record_period)
-
-    # Observation-space of InvertedPendulum-v5
-    obs_space_dims = env.observation_space.shape[0]
-    # Action-space of InvertedPendulum-v5
-    action_space_dims = env.action_space.shape[0]
+def main(will_train: bool, training_timesteps: int, will_test: bool, testing_timesteps: int, model_name: str, video_dir: str = "videos", record_period: int = 500):
+    if will_train:
+        video_prefix = "training"
+    elif will_test:
+        video_prefix = "testing"
+    else:
+        video_prefix = ""
     
-    rewards = train_env(obs_space_dims, action_space_dims, env, log_period)
-    plot_rewards(rewards)
+    env = create_env(video_prefix, video_dir, record_period)
+
+    if env is None:
+        return
+
+    if will_train:
+        model = ppo_train_env(env, model_name, training_timesteps)
+    else:
+        model = PPO.load(model_name)
+
+    if will_test:
+        test_ppo_on_env(env, model, testing_timesteps)
+
+
+def parse_args() -> tuple[bool, int, bool, int, str, str, int]|None:
+    NULL_AMOUNT = 0
+    DEF_TIMESTEP_AMOUNT = 100000
+    DEF_EPISODE_AMOUNT = 500
+    DEF_MODEL_NAME = "ppo_hopper"
+    DEFAULT_VIDEO_DIR = "videos"
+
+    parser = argparse.ArgumentParser()
+
+    # Training arguments
+    parser.add_argument("--train", action="store_true")
+    parser.add_argument("-tr_ti", action="store", type=int, default=NULL_AMOUNT)
+
+    # Testing arguments
+    parser.add_argument("--test", action="store_true")
+    parser.add_argument("-te_ti", action="store", type=int, default=NULL_AMOUNT)
+
+    #  Misc arguments
+    parser.add_argument("-m", action="store", type=str, default=DEF_MODEL_NAME)
+    parser.add_argument("-v", action="store", type=str, default=DEFAULT_VIDEO_DIR)
+    parser.add_argument("-r", action="store", type=int, default=500)
+
+    args = parser.parse_args()
+    will_train = args.train
+    will_test = args.test
+
+    if not will_test and not will_train:
+        print("Must train and/or test a model.")
+        return None
+
+    training_timesteps = args.tr_ti
+
+    if will_train:
+        if training_timesteps == NULL_AMOUNT:
+            training_timesteps = DEF_TIMESTEP_AMOUNT
+    else:
+        if training_timesteps != NULL_AMOUNT:
+            print("Specifying training timesteps isn't necessary when the model won't be trained.")
+
+    testing_timesteps = args.te_ti
+
+    if will_test:
+        if testing_timesteps == NULL_AMOUNT:
+            testing_timesteps = DEF_EPISODE_AMOUNT
+    else:
+        if testing_timesteps != NULL_AMOUNT:
+            print("Specifying the number of testing episodes isn't necessary when the model won't be trained.")
+
+    return will_train, training_timesteps, will_test, testing_timesteps, args.m, args.v, args.r
 
 
 if __name__ == "__main__":
-    # Use -e to specify the total number of episodes.
-    # Less episodes are faster but less effective.
-    # More episodes are slower but more effective.
-    parser = argparse.ArgumentParser()
-    parser.add_argument("-e", action="store", type=int, default=5000)
-    parser.add_argument("-v", action="store", type=str, default="videos")
-    parser.add_argument("-r", action="store", type=int, default=500)
-    parser.add_argument("-l", action="store", type=int, default=500)
+    args = parse_args()
 
-    args = parser.parse_args()
-    total_num_episodes = args.e
-    video_folder = args.v
-    record_period = args.r
-    log_period = args.l
-
-    main(total_num_episodes, video_folder, record_period, log_period)
+    if args is not None:
+        (will_train, training_timesteps, will_test, testing_timesteps, model_name, video_dir, record_period) = args
+        main(will_train, training_timesteps, will_test, testing_timesteps, model_name, video_dir, record_period)

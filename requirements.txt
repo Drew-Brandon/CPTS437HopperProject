@@ -35,6 +35,7 @@ python-dotenv==1.2.4
 seaborn==0.13.2
 setuptools==84.0.0
 six==1.17.0
+stable_baselines3==2.9.2
 sympy==1.14.0
 torch==2.14.1
 tqdm==4.70.1
