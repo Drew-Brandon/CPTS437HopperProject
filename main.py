@@ -10,6 +10,20 @@ from stable_baselines3 import PPO
 from gymnasium.wrappers import RecordVideo, RecordEpisodeStatistics
 
 
+class JumpHeightRewardWrapper(gym.Wrapper):
+    def reset(self, **kwargs):
+        observation, info = self.env.reset(**kwargs)
+        self.starting_height = float(observation[0])
+        return observation, info
+
+    def step(self, action):
+        observation, reward, terminated, truncated, info = self.env.step(action)
+        jump_height_reward = 10.0 * max(0.0, float(observation[0]) - self.starting_height)
+        info = dict(info)
+        info["jump_height_reward"] = jump_height_reward
+        return observation, reward + jump_height_reward, terminated, truncated, info
+
+
 def clear_dir(path: str):
     for content_name in os.listdir(path):
         content_path = os.path.join(path, content_name)
@@ -40,7 +54,13 @@ def create_env(video_prefix: str, video_dir: str = "videos", record_period: int 
 
     # Create and wrap the environment
     print("Creating environment...")
-    env = gym.make("Hopper-v5", render_mode="rgb_array", ctrl_cost_weight=1e-3)
+    env = gym.make(
+        "Hopper-v5",
+        render_mode="rgb_array",
+        ctrl_cost_weight=1e-3,
+        forward_reward_weight=0.0,
+    )
+    env = JumpHeightRewardWrapper(env)
     
     with warnings.catch_warnings(action="ignore"):
         env = RecordVideo(
@@ -125,8 +145,8 @@ def main(will_train: bool, training_timesteps: int, will_test: bool, testing_tim
 
 def parse_args() -> tuple[bool, int, bool, int, str, str, int]|None:
     NULL_AMOUNT = 0
-    DEF_TRAIN_TIMESTEP_AMOUNT = 100000
-    DEF_TEST_TIMESTEP_AMOUNT = 10000
+    DEF_TRAIN_TIMESTEP_AMOUNT = 500000
+    DEF_TEST_TIMESTEP_AMOUNT = 50000
     DEF_MODEL_NAME = "ppo_hopper"
     DEFAULT_VIDEO_DIR = "videos"
 

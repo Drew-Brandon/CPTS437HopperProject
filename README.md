@@ -1,5 +1,8 @@
 # Overview
 This version includes the first training system working with the hopper model.
+The Hopper reward favors jumping upward: it adds a reward for height above the
+hopper's height at the start of each episode and disables the forward-progress
+reward. The environment's survival reward and control cost are retained.
 
 # Setup
 1. Create a new python virtual environment in the project's directory.
